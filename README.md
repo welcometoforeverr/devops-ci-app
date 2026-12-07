@@ -1,2 +1,5 @@
 # devops-ci-app
-Учебная работа по DevOps
+
+Учебный сервис Flask и конвейер lint → test → image.
+
+GET / — сведения о версии. GET /health — проверка работоспособности.
