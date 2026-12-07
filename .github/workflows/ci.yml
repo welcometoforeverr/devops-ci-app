@@ -87,3 +87,31 @@ jobs:
         run: |
           docker push "$IMAGE_NAME:$GITHUB_SHA"
           docker push "$IMAGE_NAME:latest"
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, devops-vm]
+    environment: production
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-devops-vm
+      cancel-in-progress: false
+    env:
+      VM_HOST: 192.168.56.11
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Deploy with Ansible
+        working-directory: ansible
+        run: ansible-playbook site.yml -e "app_tag=$GITHUB_SHA"
+      - name: Check through Nginx
+        run: |
+          curl --fail --silent --show-error --retry 4 --max-time 10 "http://$VM_HOST/health"
+          curl --fail --silent --show-error --max-time 10 "http://$VM_HOST/"
+          actual="$(ssh -o BatchMode=yes -i ~/.ssh/devops_vm "devops@$VM_HOST" \
+            "docker inspect -f '{{.Config.Image}}' devops-ci-app")"
+          echo "Git SHA: $GITHUB_SHA"
+          echo "VM image: $actual"
+          test "$actual" = "ghcr.io/welcometoforeverr/devops-ci-app:$GITHUB_SHA"
